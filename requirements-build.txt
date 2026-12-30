@@ -1,0 +1,5 @@
+# Python packages used by build_stage4.py (car package build and ELF checks).
+# Zig 0.14.1 is a separate native toolchain: https://ziglang.org/download/0.14.1/
+capstone>=5.0
+pyelftools>=0.31
+Pillow>=10

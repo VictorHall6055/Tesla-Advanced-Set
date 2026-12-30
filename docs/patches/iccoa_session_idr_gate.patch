@@ -1,0 +1,30 @@
+diff --git a/src/iccoa_session.c b/src/iccoa_session.c
+index 080bc24..c3d41f0 100644
+--- a/src/iccoa_session.c
++++ b/src/iccoa_session.c
+@@ -770,13 +770,19 @@ static void on_ts_video_bytes(void *user, const uint8_t *data, size_t len, int64
+             }
+             (void)iccoa_nvdec_feed_stream(s->nvdec, data, len);
+             uint64_t t1 = iccoa_monotonic_ms();
+-            /* v1.5 P0-3 Trigger #4: if BeginSequence / decoder init blocked > 50ms, request
+-             * a clean recovery IDR so any mid-init jitter heals immediately! */
++            /* CarWith Tesla: keep the 50ms recovery, but do not let a slow
++             * BeginSequence trigger a new IDR faster than once per 4s. A plain
++             * 50ms threshold caused an IDR->BeginSequence->slow->IDR storm; a
++             * 200ms threshold was too high and left the decoder stuck at ~6-9fps.
++             * The 4s gate breaks the storm while still recovering real stalls. */
+             if (t1 >= t0 && (t1 - t0) > 50u && s->rtsp_playing) {
+-                ICCOA_LOGI(TAG, "Slow video feed callback (%llums > 50ms, e.g. BeginSequence) -> requesting safety IDR",
+-                           (unsigned long long)(t1 - t0));
+-                s->initial_idr_sent = true;
+-                (void)sess_request_idr_at(s, "slow_begin_sequence", t1);
++                if (s->last_idr_req_ms == 0u || t1 < s->last_idr_req_ms ||
++                    (t1 - s->last_idr_req_ms) >= 4000u) {
++                    ICCOA_LOGI(TAG, "Slow video feed callback (%llums > 50ms, e.g. BeginSequence) -> requesting safety IDR",
++                               (unsigned long long)(t1 - t0));
++                    s->initial_idr_sent = true;
++                    (void)sess_request_idr_at(s, "slow_begin_sequence", t1);
++                }
+             }
+         }
+     }
