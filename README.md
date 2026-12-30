@@ -2,7 +2,7 @@
 
 [English](README.md) · [简体中文](README.zh-CN.md)
 
-**A native, zero-rootfs-write Advanced Settings & Xiaomi CarWith (ICCOA CarLink) enhancement suite for Intel Atom (MCU2) Tesla vehicles — featuring hardware AES-NI acceleration, 5 GHz self-healing wireless & wired USB projection, live CPU/RAM/Disk telemetry, Atom native fullscreen UI, CN Sentry live camera unlock, 5-layer pure in-memory OTA blocker, QtCar anti-reboot patch, selectable Atom browser optimizations (`1G/1.5G/2G`, `1.22×` scaling, `512MB` cache, ad blocker), Service Mode, and P-gear soft reboot.**
+**A native, zero-rootfs-write Advanced Settings & Xiaomi CarWith (ICCOA CarLink) enhancement suite for Intel Atom (MCU2) Tesla vehicles — featuring hardware AES-NI acceleration, 5 GHz self-healing wireless & wired USB projection, live CPU/RAM/Disk telemetry, Atom native fullscreen UI, CN Sentry live camera unlock, 5-layer pure in-memory OTA blocker, QtCar anti-reboot patch, and an Atom infotainment & browser smoothness suite modeled after Tesla's `2026.44.25.2` OTA (`1G/1.5G/2G` memory cap, `1.22×` DPR scaling & session restore, `512MB` cache expansion, ad blocker), Service Mode, and P-gear soft reboot.**
 
 <p>
   <img alt="Platform: Tesla Intel Atom / MCU2" src="https://img.shields.io/badge/platform-Tesla%20Intel%20Atom%20(MCU2)-d97706">
@@ -120,18 +120,20 @@ All toggles are **OFF by default**, individually reversible, and restorable via 
 | **Seat Adjustment Entry** | Sets `FEATURE_enableSeatAdjustment=true` to expose on-screen seat adjustment controls. |
 | **One-Click Undo All (`一键撤销`)** | Disables all vehicle tweaks, all 5 OTA patches, QtCar anti-reboot, Atom fullscreen UI, Sentry live camera, and resets all browser optimizations back to 100% factory defaults. |
 
-### 6. Atom Browser Optimization Suite, Service Mode & Soft Reboot (`系统与维护`)
+### 6. Atom Infotainment & Browser Smoothness Suite (Modeled After `2026.44.25.2` OTA), Service Mode & Soft Reboot (`系统与维护`)
 
-Modeled after Tesla's `2026.44.25.2` Atom browser upgrade — implemented with **zero writes to the read-only rootfs** via cgroup v1 and `/tmp` bind mounts ([`scripts/browser_boost.sh`](scripts/browser_boost.sh)):
+Modeled after Tesla's official **`2026.44.25.2`** Holiday Update Atom browser & infotainment smoothness optimizations — brought to `2026.2.11` with **zero writes to the read-only rootfs** via Linux cgroup v1 tuning and `/tmp` bind mounts ([`scripts/browser_boost.sh`](scripts/browser_boost.sh)):
 
-| Control | Behavior |
+| Control | How It Improves Atom Infotainment Smoothness |
 | --- | --- |
-| **Browser Memory Cap (`1G` / `1.5G` / `2G`)** | Selectable cgroup v1 memory & memsw tier (`1G`, factory `1.5G`, recommended `2G`) across `chromium`, `chromium-gpu`, `chromium-app`, `chromium-app-gpu`, and `chromium-fullscreen` (with safe `memsw`-first raise / `mem`-first lower ordering). |
-| **1.22× Scaling & Session Restore** | Bind-mounts `/tmp` overlay onto `/etc/chromium.env` (`--force-device-scale-factor=1.22`, `--renderer-process-limit=4`) and sets Chromium policy `RestoreOnStartup=1` so tabs survive minimize/restart. |
-| **Browser Cache Expansion (`512MB`)** | Sets Chromium policy `DiskCacheSize=536870912` (512 MB) and `MediaCacheSize=268435456` (256 MB) for faster repeat page loads. |
-| **Built-in Ad & Tracker Blocker** | Injects Chromium native `URLBlocklist` policy blocking common advertising and analytics tracker domains. |
+| **Selectable Browser Memory Cap (`1G` / `1.5G` / `2G`)** | Doubles the effective Chromium RAM headroom up to **`2G` (recommended)** (or `1G` / factory `1.5G`) across `chromium`, `chromium-gpu`, `chromium-app`, `chromium-app-gpu`, and `chromium-fullscreen` with safe `memsw`-first ordering — drastically reducing OOM tab reloads and UI stutter. |
+| **1.22× DPR Scaling & Session Restore** | Bind-mounts `/tmp` overlay onto `/etc/chromium.env` (`--force-device-scale-factor=1.22`, `--renderer-process-limit=4`) to lighten Atom HD 505 GPU/rasterizer load while sharpening page legibility, and sets `RestoreOnStartup=1` so open tabs & sessions survive minimize/restart. |
+| **Browser Cache Expansion (`512MB` + `256MB` Media)** | Expands Chromium `DiskCacheSize` to `512 MB` and `MediaCacheSize` to `256 MB`, cutting redundant network fetches and speeding up repeat page & media loads. |
+| **Built-in Ad & Tracker Blocker** | Injects Chromium native `URLBlocklist` policy blocking common ad and analytics tracker scripts, reducing Atom CPU & RAM overhead during browsing. |
 | **Service Mode (`维护模式`)** | **P-gear interlocked** one-tap entry into Tesla's native Service Mode diagnostics (`sdv GUI_serviceMode true`). |
 | **Soft Reboot UI (`软重启中控界面`)** | **P-gear interlocked + double-tap confirmation** restart of `QtCar` (~10 s). Preserves hotspot & settings; `carwith-rootd` automatically re-injects all icons and tweaks into the new `QtCar`. |
+
+> **Note:** Upgrading the underlying Chromium engine version (v140 → v155) or resizing the `/home` partition quota requires an official read-only firmware update; the suite above delivers the memory, scaling/session-retention, caching, and ad-blocking smoothness gains safely within user-space without modifying the rootfs.
 
 ### 7. Safe Architecture, Persistence & Windows One-Click Manager
 

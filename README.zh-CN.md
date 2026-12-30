@@ -2,7 +2,7 @@
 
 [English](README.md) · [简体中文](README.zh-CN.md)
 
-**面向 Intel Atom（MCU2）特斯拉车机的原生高级设置与小米 CarWith（ICCOA CarLink）全功能增强套件——零只读根分区写入、全功能可逆，集成硬件 AES-NI 加速投屏、5 GHz 自愈无线热点与有线 USB 投屏、纵向实时硬件监控、Atom 原生全屏 UI、哨兵模式远程查看、5 项纯内存 OTA 屏蔽、QtCar 防重启补丁、Atom 浏览器深度优化（`1G/1.5G/2G` 内存三挡、`1.22×` 缩放与会话恢复、`512MB` 缓存扩容、广告拦截）、维护模式与 P 挡软重启。**
+**面向 Intel Atom（MCU2）特斯拉车机的原生高级设置与小米 CarWith（ICCOA CarLink）全功能增强套件——零只读根分区写入、全功能可逆，参考特斯拉官方 `2026.44.25.2` OTA 逻辑深度优化 Atom 车机娱乐系统与浏览器流畅度（`1G/1.5G/2G` 内存三挡、`1.22×` 缩放与会话恢复、`512MB` 缓存扩容、广告拦截、一键优化释放内存），并集成硬件 AES-NI 加速投屏、5 GHz 自愈无线热点与有线 USB 投屏、纵向实时硬件监控、Atom 原生全屏 UI、哨兵模式远程查看、5 项纯内存 OTA 屏蔽、QtCar 防重启补丁、维护模式与 P 挡软重启。**
 
 <p>
   <img alt="平台：Tesla Intel Atom / MCU2" src="https://img.shields.io/badge/%E5%B9%B3%E5%8F%B0-Tesla%20Intel%20Atom%20(MCU2)-d97706">
@@ -120,18 +120,20 @@
 | **座椅调节功能** | 设置 `FEATURE_enableSeatAdjustment=true`，开放屏幕座椅调节入口。 |
 | **一键撤销全部车机增强** | 一键关闭全部车机增强、5 项 OTA 补丁、防重启、全屏 UI、哨兵远程与全部浏览器优化，恢复所有原厂值并卸载覆盖层。 |
 
-### 6. Atom 浏览器深度优化、维护模式与软重启（分栏 6 · `系统与维护`）
+### 6. 按官方 `2026.44.25.2` OTA 逻辑优化 Atom 娱乐系统流畅度、维护模式与软重启（分栏 6 · `系统与维护`）
 
-参考特斯拉海外 `2026.44.25.2` Atom 浏览器升级思路，采用**零写只读根分区**的 cgroup v1 与 `/tmp` bind mount 方案（[`scripts/browser_boost.sh`](scripts/browser_boost.sh)）：
+针对老款 Intel Atom 车机浏览器易卡顿、切后台重载、内存吃紧的痛点，参考特斯拉官方 **`2026.44.25.2`** 大版本 OTA 对 Atom 浏览器的核心优化思路，在 `2026.2.11` 上通过**零写只读根分区**的 Linux cgroup v1 调优与 `/tmp` bind mount 安全复现（[`scripts/browser_boost.sh`](scripts/browser_boost.sh)），大幅提升 Atom 娱乐系统与网页流畅度：
 
-| 控制项 | 功能详情 |
+| 优化与控制项 | 对 Atom 车机娱乐系统流畅度的提升 |
 | --- | --- |
-| **浏览器内存上限（`1G` / `1.5G` / `2G`）** | 三挡自由切换（`1G` / 原厂 `1.5G` / 推荐 `2G`），按安全 `memsw`/`mem` 顺序实时调节 `chromium`、`chromium-gpu`、`chromium-app`、`chromium-app-gpu`、`chromium-fullscreen` 内存上限。 |
-| **1.22× 缩放与会话恢复** | 通过 `/tmp` bind mount `/etc/chromium.env` 注入 `--force-device-scale-factor=1.22` 与 `--renderer-process-limit=4`，并在 Chromium 策略中启用 `RestoreOnStartup=1`（最小化或重开保留标签页）。 |
-| **浏览器缓存扩容（`512MB`）** | 通过 Chromium 策略将磁盘缓存扩至 `512MB`（`DiskCacheSize`）、媒体缓存扩至 `256MB`（`MediaCacheSize`），加快网页二次加载。 |
-| **浏览器广告与追踪拦截** | 通过 Chromium 原生 `URLBlocklist` 策略拦截常见网页广告与追踪脚本域名。 |
+| **浏览器内存上限三挡可选（`1G` / `1.5G` / `2G`）** | 突破原厂保守内存限制，支持一键切换至 **`2G`（推荐）**（或 `1G` / 原厂 `1.5G`），按安全 `memsw`/`mem` 顺序实时扩充 `chromium`、`chromium-gpu`、`chromium-app`、`chromium-app-gpu`、`chromium-fullscreen` 内存配额，显著减少标签页频繁重载与系统卡顿。 |
+| **1.22× 缩放与会话恢复** | 通过 `/tmp` bind mount `/etc/chromium.env` 注入 `--force-device-scale-factor=1.22` 与 `--renderer-process-limit=4`，降低 Atom HD 505 核显渲染负载并提升页面清晰度；同时通过 Chromium 策略开启 `RestoreOnStartup=1`，最小化或重开浏览器自动保留会话与标签页。 |
+| **浏览器缓存扩容（`512MB` + `256MB` 媒体缓存）** | 通过 Chromium 策略将磁盘缓存扩至 `512MB`（`DiskCacheSize`）、媒体缓存扩至 `256MB`（`MediaCacheSize`），减少重复加载与网络卡顿，网页二次开启更顺滑。 |
+| **浏览器广告与追踪拦截** | 通过 Chromium 原生 `URLBlocklist` 策略拦截常见网页广告与追踪脚本，减少多余 JS 执行，释放 Atom CPU 与内存占用。 |
 | **维护模式（Service Mode）** | 置于页面底部，带 **P 挡安全联锁**，一键进入特斯拉原厂维护诊断界面（`sdv GUI_serviceMode true`）。 |
 | **软重启中控界面（QtCar）** | 置于页面底部，带 **P 挡安全联锁 + 二次点击确认**；仅重启中控 UI（约 10 秒），不影响热点与配置，重启后 `carwith-rootd` 自动检测新 `QtCar` 并重新注入全部图标与功能。 |
+
+> **说明**：Chromium 内核版本升级（v140 → v155）与 `/home` 分区储存配额扩容属于系统固件级只读分区改动；本套件在不触碰只读根分区与分区表的前提下，将 **2GB 内存上限、1.22× 缩放与会话保留、缓存扩容、内置广告拦截与一键页缓存释放** 全部以可逆方式落地，兼顾流畅度与车机安全。
 
 ### 7. 安全架构、持久化与 Windows 一键管理工具
 
