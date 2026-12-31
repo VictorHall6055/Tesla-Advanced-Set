@@ -595,19 +595,61 @@ int main(int argc, char **argv) {
         }
         bool use_wifi = false;
         if (crc != ICCOA_OK) {
-            if (has_wifi) {
+            if (has_wifi && ble_enabled && ap_enabled) {
                 use_wifi = true;
             } else {
+                if (ble) carwith_bsa_ble_set_advertising(ble, false);
                 uint32_t cd_ms = linux_aoa_usb_cooldown_left_ms(usb);
                 char pbuf[64] = "";
                 if (cd_ms > 0u) {
                     snprintf(pbuf, sizeof(pbuf), "USB_COOLDOWN:%u", (unsigned)((cd_ms + 999u) / 1000u));
                 }
                 publish_link_status(&ctrl, CW_LINK_AOA_WAIT, 0, 0, 0, pbuf);
-                for (int w = 0; w < 10 && !g_stop && !ctrl.want_reconnect; w++) {
+                for (int w = 0; w < 10 && !g_stop && !ctrl.want_reconnect && !ctrl.want_ap_apply; w++) {
                     drain_cmd_socket(&ctrl, NULL, nvdec, &cfg);
                     sync_layout_and_wheel_from_x11(&ctrl, NULL, nvdec, &cfg);
                     iccoa_sleep_ms(50u);
+                }
+                if (ctrl.want_ap_apply) {
+                    ctrl.want_ap_apply = false;
+                    bool new_ble = ble_enabled, new_en = ap_enabled, new_share = ap_share_net;
+                    int new_vol = nav_volume;
+                    char new_psk[32];
+                    snprintf(new_psk, sizeof(new_psk), "%s", ap_psk);
+                    FILE *sfp_ap0 = fopen(STAGE4_SETTINGS_FILE, "r");
+                    if (sfp_ap0) {
+                        char line_ap0[128];
+                        while (fgets(line_ap0, sizeof(line_ap0), sfp_ap0)) {
+                            int v_int = 0;
+                            char v_psk[32] = {0};
+                            if (sscanf(line_ap0, "ble_enabled=%d", &v_int) == 1) new_ble = (v_int != 0);
+                            else if (sscanf(line_ap0, "ap_enabled=%d", &v_int) == 1) new_en = (v_int != 0);
+                            else if (sscanf(line_ap0, "ap_share_net=%d", &v_int) == 1) new_share = (v_int != 0);
+                            else if (sscanf(line_ap0, "nav_volume=%d", &v_int) == 1) {
+                                new_vol = (v_int < 10) ? 10 : ((v_int > 100) ? 100 : v_int);
+                            } else if (sscanf(line_ap0, "ap_psk=%31s", v_psk) == 1 && strlen(v_psk) >= 8u) {
+                                snprintf(new_psk, sizeof(new_psk), "%s", v_psk);
+                            }
+                        }
+                        fclose(sfp_ap0);
+                    }
+                    bool ap_changed = (new_en != ap_enabled) || (new_share != ap_share_net) || (strcmp(new_psk, ap_psk) != 0);
+                    ble_enabled  = new_ble;
+                    ap_enabled   = new_en;
+                    ap_share_net = new_share;
+                    if (new_vol != nav_volume) {
+                        nav_volume = new_vol;
+                        if (audio) iccoa_audio_set_volume(audio, nav_volume);
+                    }
+                    snprintf(ap_psk, sizeof(ap_psk), "%s", new_psk);
+                    if (wifi_ap && ap_changed) {
+                        (void)carwith_wifi_ap_reconfigure(wifi_ap, ap_enabled, ap_psk, ap_share_net);
+                        if (carwith_wifi_ap_get_info(wifi_ap, &ap_info) && ble) {
+                            snprintf(ble_info.psk, sizeof(ble_info.psk), "%s", ap_info.psk);
+                            carwith_bsa_ble_update_wifi(ble, &ble_info);
+                        }
+                    }
+                    if (ble) carwith_bsa_ble_set_advertising(ble, ble_enabled && ap_enabled);
                 }
                 continue;
             }
@@ -618,7 +660,7 @@ int main(int argc, char **argv) {
             if (ble) carwith_bsa_ble_set_advertising(ble, false);
             publish_link_status(&ctrl, CW_LINK_AUTH, (int)cfg.video_w, (int)cfg.video_h, (int)cfg.fps, "Xiaomi Phone");
         } else {
-            if (ble) carwith_bsa_ble_set_advertising(ble, true);
+            if (ble) carwith_bsa_ble_set_advertising(ble, ble_enabled && ap_enabled);
             publish_link_status(&ctrl, CW_LINK_AOA_WAIT, 0, 0, 0, "");
         }
 
@@ -748,7 +790,11 @@ int main(int argc, char **argv) {
                     }
                 }
                 if (ble) {
-                    carwith_bsa_ble_set_advertising(ble, ble_enabled && ap_enabled);
+                    carwith_bsa_ble_set_advertising(ble, ble_enabled && ap_enabled && !(use_wifi && wifi_had_peer));
+                }
+                if (use_wifi && (!ble_enabled || !ap_enabled)) {
+                    ICCOA_LOGI(TAG, "CarWith BLE/AP turned OFF -> closing wireless CarWith listener/session");
+                    ctrl.want_disconnect = true;
                 }
             }
             if (ctrl.want_repair) {

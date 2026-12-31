@@ -910,7 +910,6 @@ static void sync_root_properties(view4_t *v) {
             v->set_dirty = true;
         }
     }
-    if (v->set_active) v->set_dirty = true;
 }
 
 static void round_rect(cairo_t *cr, double x, double y, double w, double h, double r) {
@@ -1138,44 +1137,64 @@ static void paint_frame(view4_t *v) {
         int rw = clamp_int(v->video_fit_rect.w, 1, W);
         int rh = clamp_int(v->video_fit_rect.h, 1, H);
 
-        /* 1. Theme-matched surround: #F4F4F4 in Day-Mode Split, Tesla dark #151516 in Night/Fullscreen */
+        /* 1. Theme-matched surround: only fill letterbox strips when geometry/theme changes
+         * (avoids full-window overdraw flicker & saves VRAM bandwidth every frame!) */
         Picture dst_pic = (v->win_pic != None) ? v->win_pic : v->buf_pic;
-        XRenderColor surround = (is_split && light)
-            ? (XRenderColor){0xf400, 0xf400, 0xf400, 0xffff}
-            : (XRenderColor){0x1500, 0x1500, 0x1600, 0xffff};
-        if (rx > 0 || ry > 0 || rw < W || rh < H) {
-            XRenderFillRectangle(v->dpy, PictOpSrc, dst_pic, &surround, 0, 0, (unsigned)W, (unsigned)H);
+        static Pixmap    s_last_vpix = None;
+        static cw_rect_t s_last_src  = {0, 0, 0, 0};
+        static cw_rect_t s_last_fit  = {0, 0, 0, 0};
+        static int       s_last_w    = 0, s_last_h = 0;
+        static bool      s_last_day  = false, s_last_split = false;
+        bool geom_changed = (v->video_pix != s_last_vpix ||
+                             W != s_last_w || H != s_last_h ||
+                             light != s_last_day || is_split != s_last_split ||
+                             memcmp(&v->video_src_rect, &s_last_src, sizeof(s_last_src)) != 0 ||
+                             memcmp(&v->video_fit_rect, &s_last_fit, sizeof(s_last_fit)) != 0);
+        if (geom_changed && (rx > 0 || ry > 0 || rw < W || rh < H)) {
+            XRenderColor surround = (is_split && light)
+                ? (XRenderColor){0xf400, 0xf400, 0xf400, 0xffff}
+                : (XRenderColor){0x1500, 0x1500, 0x1600, 0xffff};
+            if (ry > 0) XRenderFillRectangle(v->dpy, PictOpSrc, dst_pic, &surround, 0, 0, (unsigned)W, (unsigned)ry);
+            if (ry + rh < H) XRenderFillRectangle(v->dpy, PictOpSrc, dst_pic, &surround, 0, ry + rh, (unsigned)W, (unsigned)(H - (ry + rh)));
+            if (rx > 0) XRenderFillRectangle(v->dpy, PictOpSrc, dst_pic, &surround, 0, ry, (unsigned)rx, (unsigned)rh);
+            if (rx + rw < W) XRenderFillRectangle(v->dpy, PictOpSrc, dst_pic, &surround, rx + rw, ry, (unsigned)(W - (rx + rw)), (unsigned)rh);
         }
         /* 2. Composite hardware-decoded VAAPI Pixmap directly into v->win (zero buf_pix copy!) */
         if (rx == 0 && ry == 0 && rw == W && rh == H &&
             rw == v->video_src_rect.w && rh == v->video_src_rect.h &&
             v->video_src_rect.x == 0 && v->video_src_rect.y == 0) {
+            s_last_vpix = v->video_pix; s_last_src = v->video_src_rect; s_last_fit = v->video_fit_rect;
+            s_last_w = W; s_last_h = H; s_last_day = light; s_last_split = is_split;
             memset(&v->btn_reprobe, 0, sizeof(v->btn_reprobe));
             XCopyArea(v->dpy, v->video_pix, v->win, v->copy_gc, 0, 0, (unsigned)W, (unsigned)H, 0, 0);
             XFlush(v->dpy);
             v->dirty = false;
             return;
         }
-        if (rw != v->video_src_rect.w ||
-            rh != v->video_src_rect.h ||
-            v->video_src_rect.x != 0 || v->video_src_rect.y != 0) {
-            double sx = (double)v->video_src_rect.w / (double)rw;
-            double sy = (double)v->video_src_rect.h / (double)rh;
-            XTransform xform = {{
-                {XDoubleToFixed(sx), 0, XDoubleToFixed((double)v->video_src_rect.x)},
-                {0, XDoubleToFixed(sy), XDoubleToFixed((double)v->video_src_rect.y)},
-                {0, 0, XDoubleToFixed(1.0)}
-            }};
-            XRenderSetPictureTransform(v->dpy, v->video_pic, &xform);
-            XRenderSetPictureFilter(v->dpy, v->video_pic, FilterGood, NULL, 0);
-        } else {
-            XTransform ident = {{
-                {XDoubleToFixed(1.0), 0, 0},
-                {0, XDoubleToFixed(1.0), 0},
-                {0, 0, XDoubleToFixed(1.0)}
-            }};
-            XRenderSetPictureTransform(v->dpy, v->video_pic, &ident);
-            XRenderSetPictureFilter(v->dpy, v->video_pic, FilterNearest, NULL, 0);
+        if (geom_changed) {
+            if (rw != v->video_src_rect.w ||
+                rh != v->video_src_rect.h ||
+                v->video_src_rect.x != 0 || v->video_src_rect.y != 0) {
+                double sx = (double)v->video_src_rect.w / (double)rw;
+                double sy = (double)v->video_src_rect.h / (double)rh;
+                XTransform xform = {{
+                    {XDoubleToFixed(sx), 0, XDoubleToFixed((double)v->video_src_rect.x)},
+                    {0, XDoubleToFixed(sy), XDoubleToFixed((double)v->video_src_rect.y)},
+                    {0, 0, XDoubleToFixed(1.0)}
+                }};
+                XRenderSetPictureTransform(v->dpy, v->video_pic, &xform);
+                XRenderSetPictureFilter(v->dpy, v->video_pic, FilterGood, NULL, 0);
+            } else {
+                XTransform ident = {{
+                    {XDoubleToFixed(1.0), 0, 0},
+                    {0, XDoubleToFixed(1.0), 0},
+                    {0, 0, XDoubleToFixed(1.0)}
+                }};
+                XRenderSetPictureTransform(v->dpy, v->video_pic, &ident);
+                XRenderSetPictureFilter(v->dpy, v->video_pic, FilterNearest, NULL, 0);
+            }
+            s_last_vpix = v->video_pix; s_last_src = v->video_src_rect; s_last_fit = v->video_fit_rect;
+            s_last_w = W; s_last_h = H; s_last_day = light; s_last_split = is_split;
         }
         XRenderComposite(v->dpy, PictOpSrc, v->video_pic, None, dst_pic,
                          0, 0, 0, 0,
@@ -1610,12 +1629,12 @@ static void paint_settings_window(view4_t *v) {
     cairo_stroke(cr);
 
     /* Left Sidebar Navigation Tabs (6 Tesla-native tabs) */
-    draw_text(cr, "CarWith", 24, 50, 25.0, true, fg_r, fg_g, fg_b, 1.0);
+    draw_text(cr, "TSU", 24, 50, 26.0, true, fg_r, fg_g, fg_b, 1.0);
     draw_text(cr, "MCU2 · 2026.2.11", 24, 74, 14.5, false, mut_r, mut_g, mut_b, 1.0);
 
     static const char *tab_names[6] = {
         "状态",
-        "画面与音频",
+        "Carwith",
         "全屏与哨兵",
         "OTA 屏蔽",
         "车机增强",
@@ -1754,7 +1773,7 @@ static void paint_settings_window(view4_t *v) {
 
         int ry = y;
         draw_tesla_row(cr, px0, ry, pw, row_h, 0, "CarWith 蓝牙广播 (BSA · 0xFCFB)",
-                       "已配对的小米手机靠近时自动发现重连", light, fg_r, fg_g, fg_b, mut_r, mut_g, mut_b, true);
+                       "开启后手机靠近自动无线连接 CarWith（不影响特斯拉手机蓝牙钥匙）", light, fg_r, fg_g, fg_b, mut_r, mut_g, mut_b, true);
         v->set_ble_toggle_rect = (cw_rect_t){ px0 + pw - 88, ry + 23, 68, 38 };
         draw_tesla_switch(cr, v->set_ble_toggle_rect, v->ble_enabled, light);
 
@@ -1935,7 +1954,7 @@ static void paint_settings_window(view4_t *v) {
 
         ry += ota_rh;
         draw_tesla_row(cr, px0, ry, pw, ota_rh, 13, "屏蔽软件更新管理",
-                       "SoftwareUpdateManager::gearChanged() + schedulerPopup()", light, fg_r, fg_g, fg_b, mut_r, mut_g, mut_b, false);
+                       "SoftwareUpdateManager::gearChanged() · 屏蔽挂 P 挡自动弹窗", light, fg_r, fg_g, fg_b, mut_r, mut_g, mut_b, false);
         v->set_ota_gear_mgr_rect = (cw_rect_t){ px0 + pw - 88, ry + 26, 68, 38 };
         draw_tesla_switch(cr, v->set_ota_gear_mgr_rect, v->ota_patch_gear_mgr, light);
     } else if (v->set_tab == 4) {

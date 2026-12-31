@@ -138,12 +138,13 @@ const PatchDef kPatchDefs[] = {
     {"_ZN12VehicleUtils15hasWebcamLocaleEv", 0, 6, kReturnOne6, nullptr, 5},
     /* 24: Feature 6 - QtCar Anti-Reboot patch (libQtCarUtils.so.1.0.0 2026.2.11 verified) */
     {"_ZN31CarConfigChangeProcessRestarter14restartProcessEv", 0, 4, kRetNop4, kOrigPushR15R14, 6},
-    /* 25..29: Features 3 & 7..10 - OTA Update & Popup Blockers (libQtCarGUI.so.1.0.0 Atom 2026.2.11 verified) */
+    /* 25..28: Features 7..10 - OTA Update & Popup Blockers (libQtCarGUI.so.1.0.0 Atom 2026.2.11 verified).
+     * NOTE: Do NOT patch SoftwareUpdateManager::schedulerPopup() with bare ret — it returns a Popup*
+     * pointer dereferenced by CenterDisplay::createPopupForScreenId()! */
     {"_ZN20SoftwareInstallPopup9canUpdateEv", 0, 4, kXorEaxRetNop4, kOrigPushR12RbpRbx, 7},
     {"_ZN21ScheduleStatusBarItem22updateAvailableChangedEv", 0x88, 4, kXorEsiNop4, kOrigSetneSil, 8},
     {"_ZN24SoftwareUpdateStatusItem10updateIconEv", 0x2a, 4, kXorEsiNop4, kOrigSetgSil, 9},
     {"_ZN21SoftwareUpdateManager11gearChangedEv", 0, 4, kRetNop4, kOrigPushR12RbpRbx, 10},
-    {"_ZN21SoftwareUpdateManager14schedulerPopupEv", 0, 4, kRetNop4, kOrigPushR15R14, 3},
 };
 
 } // namespace

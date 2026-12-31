@@ -565,11 +565,10 @@ static void blit_decoded_frame(iccoa_nvdec_t *ctx, va_worker_ctx_t *w, const AVF
                               0, 0, (unsigned)w->pix_w, (unsigned)w->pix_h, 0, 0);
                 }
                 /* Only perform blocking XSync on first 2 frames of a surface to catch DRI2 errors;
-                 * pipeline asynchronously with XFlush on steady-state 60fps streaming! */
+                 * on steady-state streaming, notify_view_frame() flushes XCopyArea + ClientMessage together
+                 * in one single X11 socket write! */
                 if (ctx->st.frames_displayed < 2u || w->put_err_streak > 0) {
                     XSync(w->dpy, False);
-                } else {
-                    XFlush(w->dpy);
                 }
                 if (sr == VA_STATUS_SUCCESS && g_x11_va_err_count == 0) {
                     blitted = true;
@@ -738,10 +737,10 @@ static void *va_worker_fn(void *arg) {
                            (unsigned long long)ctx->st.frames_decoded,
                            w.frame->width, w.frame->height, w.frame->format, w.frame->key_frame);
             }
-            /* Blit every decoded frame at steady 30fps; drop stale X11 blits if queue >= 3 frames deep
-             * so map panning never accumulates multi-second display lag on Atom! */
+            /* Blit every decoded frame at steady 30fps; drop stale X11 blits if queue >= 2 frames deep
+             * so map panning never accumulates display lag on Atom! */
             static uint32_t s_consec_skip = 0u;
-            if (remaining_in_q < 4u || w.frame->key_frame || s_consec_skip >= 2u) {
+            if (remaining_in_q < 2u || w.frame->key_frame || s_consec_skip >= 2u) {
                 s_consec_skip = 0u;
                 blit_decoded_frame(ctx, &w, w.frame);
             } else {

@@ -27,7 +27,7 @@ public:
     void detach();
 
 private:
-    enum { kEntryCount = 10, kFeatureCount = 11, kPatchCount = 30 };
+    enum { kEntryCount = 10, kFeatureCount = 11, kPatchCount = 29 };
     enum { kOrigUnknown = 3, kOrigAbsent = 2 };
     struct BytePatch {
         const char *symbol;

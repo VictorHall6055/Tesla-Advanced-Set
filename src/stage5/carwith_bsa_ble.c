@@ -63,6 +63,8 @@ typedef struct {
 } bsa_ble_se_start_t;          /* 0x04 */
 
 typedef struct { uint8_t server_if; } bsa_ble_se_dereg_t;
+typedef struct { uint16_t conn_id; } bsa_ble_se_close_t;
+typedef struct { uint16_t service_id; } bsa_ble_se_stop_t;
 
 typedef struct {
     uint8_t raw[0x266];
@@ -126,6 +128,10 @@ struct carwith_bsa_ble {
     int (*fn_Add)(bsa_ble_se_addchar_t *);
     int (*fn_StartInit)(bsa_ble_se_start_t *);
     int (*fn_Start)(bsa_ble_se_start_t *);
+    int (*fn_StopInit)(bsa_ble_se_stop_t *);
+    int (*fn_Stop)(bsa_ble_se_stop_t *);
+    int (*fn_CloseInit)(bsa_ble_se_close_t *);
+    int (*fn_Close)(bsa_ble_se_close_t *);
     int (*fn_SendRspInit)(bsa_ble_se_sendrsp_t *);
     int (*fn_SendRsp)(bsa_ble_se_sendrsp_t *);
     int (*fn_SendIndInit)(bsa_ble_se_sendind_t *);
@@ -360,6 +366,16 @@ static void bsa_ble_se_cb(int event, void *p_data) {
                 pthread_mutex_lock(&ctx->lock);
                 ctx->rx_len = 0u;
                 pthread_mutex_unlock(&ctx->lock);
+                /* Cleanly close BLE GATT link ~150ms after delivering Wi-Fi JSON so
+                 * bsa_server never lingers 30s into SMP_ST_SEC_REQ_PENDING / smp_send_pair_fail
+                 * (which otherwise disrupts Android BLE Phone Key handshakes on the same phone). */
+                if (ctx->fn_CloseInit && ctx->fn_Close) {
+                    usleep(150000);
+                    bsa_ble_se_close_t cl;
+                    ctx->fn_CloseInit(&cl);
+                    cl.conn_id = cid;
+                    (void)ctx->fn_Close(&cl);
+                }
             }
         } else {
             ICCOA_LOGI(TAG, "BLE WRITE hdl=0x%04x len=%u conn_id=%u", (unsigned)hdl, (unsigned)len, (unsigned)cid);
@@ -590,6 +606,10 @@ carwith_bsa_ble_t *carwith_bsa_ble_create(const carwith_ble_wifi_info_t *info) {
     ctx->fn_Add          = dlsym(ctx->lib, "BSA_BleSeAddChar");
     ctx->fn_StartInit    = dlsym(ctx->lib, "BSA_BleSeStartServiceInit");
     ctx->fn_Start        = dlsym(ctx->lib, "BSA_BleSeStartService");
+    ctx->fn_StopInit     = dlsym(ctx->lib, "BSA_BleSeStopServiceInit");
+    ctx->fn_Stop         = dlsym(ctx->lib, "BSA_BleSeStopService");
+    ctx->fn_CloseInit    = dlsym(ctx->lib, "BSA_BleSeCloseInit");
+    ctx->fn_Close        = dlsym(ctx->lib, "BSA_BleSeClose");
     ctx->fn_SendRspInit  = dlsym(ctx->lib, "BSA_BleSeSendRspInit");
     ctx->fn_SendRsp      = dlsym(ctx->lib, "BSA_BleSeSendRsp");
     ctx->fn_SendIndInit  = dlsym(ctx->lib, "BSA_BleSeSendIndInit");
@@ -624,32 +644,56 @@ void carwith_bsa_ble_update_wifi(carwith_bsa_ble_t *ctx, const carwith_ble_wifi_
 void carwith_bsa_ble_set_advertising(carwith_bsa_ble_t *ctx, bool enable) {
     if (!ctx || !ctx->fn_DmSetInit || !ctx->fn_DmSet) return;
     ctx->adv_enabled = enable;
+    if (!enable) {
+        if (!ctx->mgt_open) {
+            ICCOA_LOGI(TAG, "BLE advertising STOPPED (bsa already detached)");
+            return;
+        }
+        /* Close any active CarWith BLE GATT link first so no SMP timeout lingers */
+        if (ctx->conn_id != 0u && ctx->fn_CloseInit && ctx->fn_Close) {
+            bsa_ble_se_close_t cl;
+            ctx->fn_CloseInit(&cl);
+            cl.conn_id = ctx->conn_id;
+            (void)ctx->fn_Close(&cl);
+            ctx->conn_id = 0u;
+        }
+        /* Clear 0xFCFB ADV payload and set BOTH ble_discoverable=0 AND ble_connectable=0!
+         * Leaving ble_connectable=1 previously kept Broadcom transmitting 0xFCFB ADV_IND 24/7! */
+        bsa_dm_cfg_t scfg;
+        ctx->fn_DmSetInit(&scfg);
+        *(uint32_t *)(scfg.raw + 0x000) = 0x00002000u; /* BSA_DM_CONFIG_BLE_VISIBILITY_MASK */
+        scfg.raw[0x004] = 1;
+        scfg.raw[0x209] = 0u; /* ble_discoverable = 0 */
+        scfg.raw[0x20a] = 0u; /* ble_connectable = 0 (actually halts ADV_IND!) */
+        int rc = ctx->fn_DmSet(&scfg);
+        ICCOA_LOGI(TAG, "BLE advertising PAUSED (ble_disc=0 ble_conn=0 rc=%d)", rc);
+        return;
+    }
+
     if (ctx->need_reconnect || !ctx->mgt_open || !ctx->registered) {
         if (!bsa_try_reconnect(ctx)) return;
     }
-    if (enable) {
-        ctx->adv_serial = (ctx->adv_serial >= 250u) ? 1u : (uint8_t)(ctx->adv_serial + 1u);
-        apply_adv_packets(ctx);
-    }
+    ctx->adv_serial = (ctx->adv_serial >= 250u) ? 1u : (uint8_t)(ctx->adv_serial + 1u);
+    apply_adv_packets(ctx);
     bsa_dm_cfg_t scfg;
     ctx->fn_DmSetInit(&scfg);
     *(uint32_t *)(scfg.raw + 0x000) = 0x00002000u; /* BSA_DM_CONFIG_BLE_VISIBILITY_MASK */
     scfg.raw[0x004] = 1;
-    scfg.raw[0x209] = enable ? 1u : 0u; /* ble_discoverable */
-    scfg.raw[0x20a] = 1u;               /* ble_connectable */
+    scfg.raw[0x209] = 1u; /* ble_discoverable */
+    scfg.raw[0x20a] = 1u; /* ble_connectable */
     int rc = ctx->fn_DmSet(&scfg);
-    if (rc != 0 && enable) {
+    if (rc != 0) {
         ICCOA_LOGW(TAG, "BLE advertising ENABLED returned rc=%d -> reconnecting BSA", rc);
         if (bsa_try_reconnect(ctx)) {
             rc = ctx->fn_DmSet(&scfg);
         }
     }
-    ICCOA_LOGI(TAG, "BLE advertising %s (serial=%u rc=%d)", enable ? "ENABLED" : "PAUSED",
+    ICCOA_LOGI(TAG, "BLE advertising ENABLED (serial=%u rc=%d)",
                (unsigned)ctx->adv_serial, rc);
 }
 
 void carwith_bsa_ble_poll_reconnect(carwith_bsa_ble_t *ctx) {
-    if (!ctx) return;
+    if (!ctx || !ctx->adv_enabled) return;
     struct stat sst;
     if (stat("/var/run/bsa_server/bt-daemon-socket", &sst) != 0) {
         ctx->need_reconnect = true;
@@ -666,10 +710,10 @@ void carwith_bsa_ble_poll_reconnect(carwith_bsa_ble_t *ctx) {
         }
         return;
     }
-    /* Every ~9s (6 x 1.5s standby poll), silently re-assert BLE discoverability in case
-     * factory btd called BTM_SetDiscoverability(mode=0) after classic BT activity! */
+    /* Every ~30s (20 x 1.5s standby poll), silently re-assert BLE discoverability in case
+     * factory btd called BTM_SetDiscoverability(mode=0) after classic BT activity. */
     if (ctx->adv_enabled && ctx->mgt_open && ctx->conn_id == 0u) {
-        if (++ctx->poll_ticks >= 6u) {
+        if (++ctx->poll_ticks >= 20u) {
             ctx->poll_ticks = 0u;
             bsa_dm_cfg_t scfg;
             ctx->fn_DmSetInit(&scfg);
