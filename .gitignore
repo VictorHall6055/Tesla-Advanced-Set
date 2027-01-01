@@ -51,3 +51,9 @@ id_ed25519*
 ssh/
 snapshots/
 backups/
+
+# Track prebuilt 2026.2.11 Atom release binaries in releases/
+!releases/
+!releases/*.exe
+!releases/*.sha256
+!releases/*.apk

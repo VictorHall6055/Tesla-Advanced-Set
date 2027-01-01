@@ -13,12 +13,25 @@
 </p>
 
 > [!IMPORTANT]
+> **Built strictly for `2026.2.11` Intel Atom (MCU2) vehicles — DO NOT use directly on any other firmware version!**
 > **Verified reference environment:** **2021 Tesla Model 3**, **Intel Atom (MCU2)** infotainment computer, firmware **`2026.2.11`**.
-> Other model years, models, hardware revisions, firmware versions, phones, or regions have **not** been validated — **self-test at your own risk**. AMD Ryzen (MCU3) vehicles use different binaries and offsets and are not supported by this codebase.
+> Other model years, models, hardware revisions, firmware versions, phones, or regions have **not** been validated — **do not install directly on other firmware versions** (`deploy.sh` and the plugins enforce strict GNU Build ID checks and will refuse mismatched binaries). AMD Ryzen (MCU3) vehicles use different binaries and offsets and are not supported.
 >
 > **Root access:** This project requires an already authorized root/SSH environment on your own vehicle. It **does not provide any root method** — no exploit, no privilege-escalation tutorial, no keys, and no instructions for obtaining root.
 >
 > **Safety & reversibility:** **Zero writes to the read-only root filesystem (`/`, `/usr`, `/etc`)**, **zero `dm-verity` modifications**, `QtCar` stays strictly in **AppArmor `enforce`**, every compiled ELF binary is verified **`0 YMM/ZMM`** (Goldmont-safe, zero AVX/AVX2), and every enhancement is **opt-in and 100% reversible**.
+
+---
+
+## Prebuilt Downloads (`2026.2.11` Atom MCU2 Only)
+
+> [!WARNING]
+> **Firmware-Specific Warning:** The prebuilt binaries below are compiled **exclusively for Intel Atom (MCU2) vehicles running firmware `2026.2.11`**. Do **not** use them directly on other firmware versions or AMD Ryzen (MCU3) vehicles.
+
+| File | Purpose | Target |
+| --- | --- | --- |
+| [`releases/TeslaCarWith-Manager.exe`](releases/TeslaCarWith-Manager.exe) ([SHA-256](releases/TeslaCarWith-Manager.exe.sha256)) | Windows one-click install / uninstall GUI (embeds the full Stage 4–6 package & rollback scripts) | **2026.2.11 Intel Atom (MCU2) only** |
+| [`releases/TeslaBundleHook-1.3.apk`](releases/TeslaBundleHook-1.3.apk) | Android LSPosed module (companion hook for CN Sentry remote live camera access in Tesla App) | Android + LSPosed (scope: Tesla) |
 
 ---
 

@@ -13,12 +13,25 @@
 </p>
 
 > [!IMPORTANT]
+> **仅供 `2026.2.11` Intel Atom（MCU2）车机使用，其他车机系统版本请勿直接使用！**
 > **已验证的参考环境：2021 款特斯拉 Model 3，Intel Atom（MCU2）车机芯片，车机版本 `2026.2.11`。**
-> 其他年款、车型、硬件版本、车机固件、手机或地区均**未验证，请自行测试并自负风险**。AMD Ryzen（MCU3）车机二进制与偏移量完全不同，不适用本项目。
+> 其他年款、车型、硬件版本、车机固件、手机或地区均**未验证，请勿直接在其他系统版本上强行安装**（`deploy.sh` 与二进制插件均带有 GNU Build ID 严格校验，不匹配会拒绝加载）。AMD Ryzen（MCU3）车机二进制与偏移量完全不同，不适用本项目。
 >
 > **关于 root：** 本项目仅面向你本人车辆已具备合法授权 root/SSH 环境的场景，**不提供任何 root 方法**——没有漏洞利用、没有提权教程、没有私钥、也没有开启 root 服务的步骤。
 >
 > **安全与可逆设计：** **零写入只读根分区（`/`、`/usr`、`/etc`）**、**不修改 `dm-verity`**、`QtCar` 全程保持 **AppArmor `enforce`**，所有编译产物自动校验 **`0 YMM/ZMM`**（严格 Goldmont 兼容，零 AVX/AVX2），所有车机增强开关**默认关闭且支持随时一键还原原厂**。
+
+---
+
+## 预编译下载（仅限 `2026.2.11` Atom 车机）
+
+> [!WARNING]
+> **版本专用警告：** 以下预编译文件**专用于 `2026.2.11` 固件的 Intel Atom（MCU2）车机**，其他车机系统版本请勿直接使用！
+
+| 文件 | 用途 | 适用范围 |
+| --- | --- | --- |
+| [`releases/TeslaCarWith-Manager.exe`](releases/TeslaCarWith-Manager.exe)（[SHA-256](releases/TeslaCarWith-Manager.exe.sha256)） | Windows 一键安装 / 一键卸载管理工具（内置完整编译包与持久化/还原脚本） | **仅限 2026.2.11 Intel Atom (MCU2)** |
+| [`releases/TeslaBundleHook-1.3.apk`](releases/TeslaBundleHook-1.3.apk) | 安卓端 LSPosed 模块（用于配合车机端「哨兵模式远程查看摄像头」开启 Tesla App 入口） | 需安卓手机已安装 LSPosed（作用域勾选 Tesla） |
 
 ---
 
